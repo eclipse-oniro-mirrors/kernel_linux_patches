@@ -24787,10 +24787,10 @@ index 000000000..bca116b5b
 +}
 diff --git a/drivers/gpu/redisp/redisp_uapi.c b/drivers/gpu/redisp/redisp_uapi.c
 new file mode 100644
-index 000000000..42771db90
+index 000000000..5c1c424e9
 --- /dev/null
 +++ b/drivers/gpu/redisp/redisp_uapi.c
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,716 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Userspace framebuffer API for the redisp display framework
@@ -25205,6 +25205,16 @@ index 000000000..42771db90
 +			break;
 +		}
 +
++		/*
++		 * No range checks here on purpose: the request is validated
++		 * once, at commit, by redisp_check() (destination against
++		 * the mode and source against the framebuffer in 64-bit
++		 * arithmetic, negative coordinates refused) and by
++		 * redisp_fb_configure_locked() for fb_offset + size against
++		 * the CMA buffer, on both the fb_offset and the dma-buf
++		 * path.  The u32 x/y narrow to s32 so a value past
++		 * INT_MAX arrives negative and is refused the same way.
++		 */
 +		cfg.enable    = !!ucfg.enable;
 +		cfg.format    = ucfg.format;
 +		cfg.x         = ucfg.x;
@@ -25226,7 +25236,7 @@ index 000000000..42771db90
 +			ret = -EFAULT;
 +			break;
 +		}
-+		if (lmsg.len > sizeof(lmsg.msg) - 1)
++		if (lmsg.len >= sizeof(lmsg.msg))
 +			lmsg.len = sizeof(lmsg.msg) - 1;
 +		lmsg.msg[lmsg.len] = '\0';
 +
@@ -25234,11 +25244,15 @@ index 000000000..42771db90
 +		 * Level 0 must reach the ring buffer: the HDI relies on this
 +		 * relay for dmesg visibility (composer stdio goes to
 +		 * /dev/null and pr_debug is compiled out without
-+		 * CONFIG_DYNAMIC_DEBUG).  Ratelimited because the node is
-+		 * world-writable.
++		 * CONFIG_DYNAMIC_DEBUG).  Both levels are ratelimited: the
++		 * misc node is created 0660 root:root but the product's
++		 * uhdf init job chmods it 0666 so the non-root HDF hosts
++		 * can open it, and SELinux is the only thing narrowing the
++		 * callers, so an unlimited printk here would let any opener
++		 * flood the ring.
 +		 */
 +		if (lmsg.level >= 1)
-+			pr_err("redisp_hdi: %s\n", lmsg.msg);
++			pr_err_ratelimited("redisp_hdi: %s\n", lmsg.msg);
 +		else
 +			pr_info_ratelimited("redisp_hdi: %s\n", lmsg.msg);
 +		ret = 0;
