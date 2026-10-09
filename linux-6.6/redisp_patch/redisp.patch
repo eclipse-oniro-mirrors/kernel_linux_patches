@@ -8797,10 +8797,10 @@ index 000000000..207a6ea35
 +#endif /* REDISP_BACKEND_H */
 diff --git a/drivers/gpu/redisp/redisp_commit.c b/drivers/gpu/redisp/redisp_commit.c
 new file mode 100644
-index 000000000..4059d3544
+index 000000000..f23dac51e
 --- /dev/null
 +++ b/drivers/gpu/redisp/redisp_commit.c
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,559 @@
 +// SPDX-License-Identifier: GPL-2.0
 +#include "redisp_internal.h"
 +
@@ -8831,6 +8831,30 @@ index 000000000..4059d3544
 +	return false;
 +}
 +
++/*
++ * Validate one enabled plane of a request against the mode it will be
++ * scanned on and the source it reads from.  This is the only place the
++ * geometry a client hands in (through the SET_OVERLAY ioctl, the
++ * primary-rect request helpers or a backend) is range-checked; the
++ * entry points above it copy the fields through untouched and rely on
++ * the commit refusing a bad request before any register is written.
++ *
++ * Two arithmetic rules make the checks hold for every 32-bit input:
++ *
++ *  - The destination origin (crtc_x, crtc_y) is s32 in struct
++ *    redisp_plane_state, so "< 0" below is a signed comparison.  The
++ *    UAPI carries x/y as u32 and the ioctl narrows them to s32; a value
++ *    of INT_MAX + 1 or more therefore arrives negative and is refused
++ *    by that comparison, not read as a large positive offset.
++ *
++ *  - Every "origin + size" sum is formed in u64 before it is compared
++ *    with the mode or framebuffer dimension.  Added in u32 the sum of,
++ *    say, 0x7fffffff and 0x80000001 wraps to zero and passes; widened
++ *    first it cannot wrap, so a rectangle either fits or is refused.
++ *
++ * The messages written to @errbuf are the ones the kernel selftest
++ * compares against, so they are part of what a refactor must keep.
++ */
 +static int redisp_check_plane(
 +	const struct redisp_request *req,
 +	const struct redisp_mode *mode,
@@ -8918,12 +8942,25 @@ index 000000000..4059d3544
 +		return -EINVAL;
 +	}
 +
++	/*
++	 * Signed test on the s32 origin: the hardware has no notion of a
++	 * window starting left of or above the panel, and this is where
++	 * a UAPI u32 that narrowed to a negative s32 is caught.  It runs
++	 * before the range check so the cast there never sees a negative
++	 * value (which (u64) would sign-extend to an enormous offset and
++	 * refuse too, but with the wrong message).
++	 */
 +	if (plane->crtc_x < 0 || plane->crtc_y < 0) {
 +		redisp_write_plane_err(errbuf, errbuf_len, plane_id,
 +					 "uses unsupported negative CRTC coordinates");
 +		return -EINVAL;
 +	}
 +
++	/*
++	 * Destination must lie inside the active area.  crtc_x is
++	 * non-negative here, so the (u64) cast is a plain widening and
++	 * the sum with the u32 width cannot wrap.
++	 */
 +	if ((u64)plane->crtc_x + plane->crtc_w > mode->hdisplay ||
 +	    (u64)plane->crtc_y + plane->crtc_h > mode->vdisplay) {
 +		redisp_write_plane_err(errbuf, errbuf_len, plane_id,
@@ -8931,6 +8968,11 @@ index 000000000..4059d3544
 +		return -EINVAL;
 +	}
 +
++	/*
++	 * Source window must lie inside the slot or import it reads,
++	 * whose width/height were fixed when it was configured or
++	 * imported; same u64 widening against the u32 inputs.
++	 */
 +	if ((u64)plane->src_x + plane->src_w > src_width ||
 +	    (u64)plane->src_y + plane->src_h > src_height) {
 +		redisp_write_plane_err(errbuf, errbuf_len, plane_id,
@@ -8953,6 +8995,19 @@ index 000000000..4059d3544
 +	return 0;
 +}
 +
++/*
++ * Validate a whole request before anything is programmed.  Every commit
++ * path runs it: redisp_commit() and redisp_commit_locked() call this
++ * for a full commit and redisp_check_dirty_rect() for the
++ * rectangle-only fast path, and both reach redisp_check_plane() for
++ * each enabled plane before redisp_commit_hw() runs.  Because that is
++ * guaranteed, the request builders and the ioctl layer do no range
++ * checking of their own: a request that fails here is dropped with
++ * @errbuf naming the plane and the reason, and the live state is left
++ * as it was.  Order: connector, then mode presence, then each plane
++ * (plane count, source validity, format, alpha, rectangles, slot
++ * exclusivity).
++ */
 +int redisp_check(const struct redisp_request *req,
 +		   char *errbuf, size_t errbuf_len)
 +{
@@ -24787,7 +24842,7 @@ index 000000000..bca116b5b
 +}
 diff --git a/drivers/gpu/redisp/redisp_uapi.c b/drivers/gpu/redisp/redisp_uapi.c
 new file mode 100644
-index 000000000..5c1c424e9
+index 000000000..a3413a8ab
 --- /dev/null
 +++ b/drivers/gpu/redisp/redisp_uapi.c
 @@ -0,0 +1,716 @@
@@ -25206,14 +25261,14 @@ index 000000000..5c1c424e9
 +		}
 +
 +		/*
-+		 * No range checks here on purpose: the request is validated
-+		 * once, at commit, by redisp_check() (destination against
-+		 * the mode and source against the framebuffer in 64-bit
-+		 * arithmetic, negative coordinates refused) and by
-+		 * redisp_fb_configure_locked() for fb_offset + size against
-+		 * the CMA buffer, on both the fb_offset and the dma-buf
-+		 * path.  The u32 x/y narrow to s32 so a value past
-+		 * INT_MAX arrives negative and is refused the same way.
++		 * No range checks here on purpose.  The fields are copied
++		 * through (the u32 x/y narrowing to the s32 of
++		 * redisp_overlay_config) and the request is validated once,
++		 * at commit, on both the fb_offset and the dma-buf path:
++		 * redisp_check_plane() in redisp_commit.c for the rectangles
++		 * (its comments explain the signed origin test and the u64
++		 * sums), redisp_fb_configure_locked() for fb_offset + size
++		 * against the CMA buffer.
 +		 */
 +		cfg.enable    = !!ucfg.enable;
 +		cfg.format    = ucfg.format;
