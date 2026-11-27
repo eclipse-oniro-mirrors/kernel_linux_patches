@@ -8,56 +8,58 @@
 
 ## 简介<a name="section11660541593"></a>
 
-OpenHarmony的Linux内核基于开源Linux内核LTS **4.19.y / 5.10.y** 分支演进，在此基线基础上，回合CVE补丁及OpenHarmony特性，作为OpenHarmony Common Kernel基线。针对不同的芯片，各厂商合入对应的板级驱动补丁，完成对OpenHarmony的基线适配。
+OpenHarmony 的 Linux 内核基于开源 Linux 内核 LTS 分支演进：先回合 CVE 修复与 OpenHarmony 特性，形成 Common Kernel 基线；各芯片厂商再合入板级驱动补丁，完成单板适配。
 
-Linux社区LTS 4.19.y分支信息请查看[kernel官网](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-4.19.y)；
+本仓存放的正是这些**内核补丁（patch）**，按内核版本与芯片平台分目录组织。编译时由 `kernel/linux/build` 仓的 `kernel.mk` 依据 `DEVICE_NAME` 定位对应的 `<平台>_patch` 目录，再按文件名顺序合入。内核源码位于各 `linux-*` 源码仓，defconfig 配置位于 kernel\_linux\_config 仓，编译框架位于 kernel\_linux\_build 仓。所有补丁遵循 GPL-2.0 协议。
 
-Linux社区LTS 5.10.y分支信息请查看[kernel官网](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-5.10.y)。
+当前活跃维护两条基线（平台名对应仓内的 `<平台>_patch` 目录）：
 
-内核的Patch组成模块，在编译构建流程中，针对具体芯片平台，合入对应的架构驱动代码，进行编译对应的内核镜像。所有补丁来源均遵守GPL-2.0协议。
+| 内核版本 | 目录 | 已支持平台 |
+| --- | --- | --- |
+| 5.10.y | `linux-5.10` | rk3568、hispark\_taurus、hispark\_phoenix、imx8mm、khdvk\_3566b、ls3a5000、unionpi\_tiger、yangfan、zhiyuan、qemu-arm-linux、qemu-x86_64-linux |
+| 6.6.y | `linux-6.6` | hispark\_aifly、p7885、rk3568、rk3588、qemu-arm-linux |
+
+（`unionpi_tiger` 对应的目录名为 `unionpi_tiger_pacth`，沿用仓内现有拼写。）
+
+另有 `linux-4.19` 一份存量补丁：仅 HiSpark Taurus（Hi3516D V300）一个平台，2023-03 后未再更新。
+
+Linux 社区 LTS 分支信息见 kernel 官网：[5.10.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-5.10.y)、[6.6.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-6.6.y)；历史版本见 [4.19.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-4.19.y)。
 
 ## 目录<a name="section21571344112"></a>
 
 ```
-kernel/linux
-├── build
-│	├── BUILD.gn					# 编译框架GN文件
-│	├── kernel.mk				# 内核编译文件
-│	└── ohos.build				# 内核编译组件文件
-├── patches
-│	├── linux-4.19				# linux-4.19 相关patch
-│	│   ├── common_patch
-│	│   │		└── hdf.patch		# linux-4.19 HDF patches
-│	│   └── hispark_taurus_patch
-│	│   		└── hispark_taurus.patch	# linux-4.19 Hi3516D V300 SOC patches
-│	└── linux-5.10
-│	    ├── common_patch
-│	    │		└── hdf.patch		# linux-5.10 HDF patches
-│	    └── hispark_taurus_patch
-│	    │		└── hispark_taurus.patch	# linux-5.10 Hi3516D V300 SOC patches
-│	    └── rk3568_patch
-│	    		├── kernel.patch		# linux-5.10 rk3568 SOC patches
-│	    		└── hdf.patch		# linux-5.10 rk3568 定制 HDF patches
-└── config
-	├── linux-4.19
-	│   └── arch
-	│       └── arm
-	│           └── configs
-	│               ├── hispark_taurus_small_defconfig       # 厂商Hisilicon对应的开源开发板Hi3516dv300小型系统的defconfig
-	│               ├── hispark_taurus_standard_defconfig    # 厂商Hisilicon对应的开源开发板Hi3516dv300标准系统的defconfig
-	│               ├── small_common_defconfig            # 小型系统的内核的common defconfig
-	│               └── standard_common_defconfig         # 标准系统的内核的common defconfig
-	└── linux-5.10
-	    └── arch
-	        └── arm
-	            └── configs
-	                ├── hispark_taurus_small_defconfig       # 厂商Hisilicon对应的开源开发板Hi3516dv300小型系统的defconfig
-	                ├── hispark_taurus_standard_defconfig    # 厂商Hisilicon对应的开源开发板Hi3516dv300标准系统的defconfig
-	                ├── small_common_defconfig            # 小型系统的内核的common defconfig
-	                └── standard_common_defconfig         # 标准系统的内核的common defconfig
+kernel/linux/patches                      # 本仓在工程中的位置
+├── linux-4.19
+│   ├── common_patch
+│   │   └── hdf.patch                     # 通用 HDF 补丁
+│   ├── hispark_taurus_patch
+│   │   └── hispark_taurus.patch          # Hi3516D V300 平台补丁
+│   └── prebuilts
+│       └── usr
+│           └── include                   # 预编译头文件
+├── linux-5.10
+│   ├── common_patch
+│   │   └── hdf.patch                     # 通用 HDF 补丁
+│   ├── rk3568_patch                      # 平台补丁目录，可含多个 patch
+│   │   ├── kernel.patch                  # 芯片平台补丁
+│   │   └── hdf.patch                     # 该平台定制的 HDF 补丁
+│   ├── ...                               # 其余平台目录见上方基线表
+│   └── prebuilts
+│       └── usr
+│           └── include
+└── linux-6.6
+    ├── common_patch
+    │   └── hdf.patch                     # 通用 HDF 补丁
+    ├── hispark_aifly_patch               # 按序号排列，清单见下
+    ├── ...                               # 其余平台目录见上方基线表
+    └── prebuilts
+        └── usr
+            └── include
 ```
 
-基于Linux 6.6的HiSpark AiFly开发板补丁位于**linux-6.6/hispark\_aifly\_patch**，由**patch\_hispark\_aifly.sh**按顺序合入：
+每个 `<平台>_patch` 目录内放该平台需要的内核补丁：可能只有一个 `hdf.patch`，也可能包含 `kernel.patch`（芯片与单板适配）或多个按序号排列的 patch（如 HiSpark AiFly）。目录名必须是 `<DEVICE_NAME>_patch`，`kernel.mk` 据此查找。
+
+以 `linux-6.6` 的 HiSpark AiFly 为例，该平台补丁位于 `linux-6.6/hispark_aifly_patch`，由 `patch_hispark_aifly.sh` 按序号依次合入：
 
 ```
 kernel/linux/patches/linux-6.6/hispark_aifly_patch
