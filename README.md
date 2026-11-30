@@ -8,56 +8,58 @@
 
 ## Introduction<a name="section11660541593"></a>
 
-Evolved from the open-source Linux kernel LTS 4.19.y and 5.10.y, the OpenHarmony Linux kernel has incorporated CVE patches and OpenHarmony features as the OpenHarmony common kernel baseline. Vendors can complete the kernel adaptation by applying the driver patches for boards.
+The OpenHarmony Linux kernel evolves on top of the upstream Linux LTS branches: CVE fixes and OpenHarmony features are backported to form the Common Kernel baseline, and chip vendors then apply board driver patches to complete the adaptation.
 
-For more information about Linux LTS 4.19.y, visit the [official kernel website](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-4.19.y).
+This repository stores those **kernel patches**, organized by kernel version and chip platform. During the build, `kernel.mk` in the `kernel/linux/build` repository locates the `<platform>_patch` directory based on `DEVICE_NAME` and applies the patches in filename order. Kernel source code lives in the `linux-*` source repositories, defconfig files in the kernel\_linux\_config repository, and the build framework in the kernel\_linux\_build repository. All patches are licensed under GPL-2.0.
 
-For more information about Linux LTS 5.10.y, visit the [official kernel website](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-5.10.y).
+Two baselines are actively maintained (each platform name corresponds to a `<platform>_patch` directory):
 
-During the build process, you can merge the driver code based on the chip platform and build the kernel image. All patches are licensed under GNU General Public License (GPL) 2.0.
+| Kernel | Directory | Platforms supported |
+| --- | --- | --- |
+| 5.10.y | `linux-5.10` | rk3568, hispark\_taurus, hispark\_phoenix, imx8mm, khdvk\_3566b, ls3a5000, unionpi\_tiger, yangfan, zhiyuan, qemu-arm-linux, qemu-x86_64-linux |
+| 6.6.y | `linux-6.6` | hispark\_aifly, p7885, rk3568, rk3588, qemu-arm-linux |
+
+(The `unionpi_tiger` platform lives in the `unionpi_tiger_pacth` directory, keeping the existing spelling in the repository.)
+
+A legacy `linux-4.19` patch set is kept as well: only HiSpark Taurus (Hi3516D V300), with no updates since March 2023.
+
+For more information about the upstream LTS branches, visit the official kernel website: [5.10.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-5.10.y), [6.6.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-6.6.y); for the legacy branch see [4.19.y](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/log/?h=linux-4.19.y).
 
 ## Directory Structure<a name="section21571344112"></a>
 
 ```
-kernel/linux
-├── build
-│	├── BUILD.gn					# GN file of the build framework
-│	├── kernel.mk				# Kernel build file
-│	└── ohos.build				# Kernel build component file
-├── patches
-│	├── linux-4.19				# linux-4.19 patches
-│	│   ├── common_patch
-│	│   │		└── hdf.patch		# linux-4.19 HDF patches
-│	│   └── hispark_taurus_patch
-│	│   		└── hispark_taurus.patch	# linux-4.19 Hi3516D V300 SOC patches
-│	└── linux-5.10
-│	    ├── common_patch
-│	    │		└── hdf.patch		# linux-5.10 HDF patches
-│	    └── hispark_taurus_patch
-│	    │		└── hispark_taurus.patch	# linux-5.10 Hi3516D V300 SOC patches
-│	    └── rk3568_patch
-│	    		├── kernel.patch		# linux-5.10 rk3568 SOC patches
-│	    		└── hdf.patch		# linux-5.10 rk3568 customized HDF patches
-└── config
-	├── linux-4.19
-	│   └── arch
-	│       └── arm
-	│           └── configs
-	│               ├── hispark_taurus_small_defconfig       # Small-system defconfig of the open-source Hi3516D V300 development board from HiSilicon
-	│               ├── hispark_taurus_standard_defconfig    # Standard-system defconfig of the open-source Hi3516D V300 development board from HiSilicon
-	│               ├── small_common_defconfig            # Common defconfig of the small-system kernel
-	│               └── standard_common_defconfig         # Common defconfig of the standard-system kernel
-	└── linux-5.10
-	    └── arch
-	        └── arm
-	            └── configs
-	                ├── hispark_taurus_small_defconfig       # Small-system defconfig of the open-source Hi3516D V300 development board from HiSilicon
-	                ├── hispark_taurus_standard_defconfig    # Standard-system defconfig of the open-source Hi3516D V300 development board from HiSilicon
-	                ├── small_common_defconfig            # Common defconfig of the small-system kernel
-	                └── standard_common_defconfig         # Common defconfig of the standard-system kernel
+kernel/linux/patches                      # Location of this repository in the project
+├── linux-4.19
+│   ├── common_patch
+│   │   └── hdf.patch                     # Common HDF patches
+│   ├── hispark_taurus_patch
+│   │   └── hispark_taurus.patch          # Hi3516D V300 platform patches
+│   └── prebuilts
+│       └── usr
+│           └── include                   # Prebuilt header files
+├── linux-5.10
+│   ├── common_patch
+│   │   └── hdf.patch                     # Common HDF patches
+│   ├── rk3568_patch                      # Platform patch directory, may hold multiple patches
+│   │   ├── kernel.patch                  # Chip platform patches
+│   │   └── hdf.patch                     # Customized HDF patches for this platform
+│   ├── ...                               # Other platforms, see the baseline table above
+│   └── prebuilts
+│       └── usr
+│           └── include
+└── linux-6.6
+    ├── common_patch
+    │   └── hdf.patch                     # Common HDF patches
+    ├── hispark_aifly_patch               # Numbered patches, see the list below
+    ├── ...                               # Other platforms, see the baseline table above
+    └── prebuilts
+        └── usr
+            └── include
 ```
 
-The HiSpark AiFly development board patches based on Linux 6.6 are provided in **linux-6.6/hispark\_aifly\_patch**. The **patch\_hispark\_aifly.sh** script applies them in sequence:
+Each `<platform>_patch` directory holds the patches required by that platform: it may contain only an `hdf.patch`, or a `kernel.patch` (chip and board adaptation), or several numbered patches (as with HiSpark AiFly). The directory name must be `<DEVICE_NAME>_patch`, which is what `kernel.mk` looks up.
+
+Taking HiSpark AiFly on `linux-6.6` as an example, its patches live in `linux-6.6/hispark_aifly_patch` and `patch_hispark_aifly.sh` applies them in numeric order:
 
 ```
 kernel/linux/patches/linux-6.6/hispark_aifly_patch
