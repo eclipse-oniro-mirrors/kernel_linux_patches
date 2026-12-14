@@ -30942,10 +30942,10 @@ index 8a0f86043..6cd59a1e9 100644
  	/*
  	 * request_standard_resources() depends on crashkernel's memory being
 diff --git a/drivers/Kconfig b/drivers/Kconfig
-index 4600b6ba5..dc55106a2 100644
+index 4600b6ba5..95cc983ee 100644
 --- a/drivers/Kconfig
 +++ b/drivers/Kconfig
-@@ -249,4 +249,14 @@ source "drivers/accesstokenid/Kconfig"
+@@ -249,4 +249,16 @@ source "drivers/accesstokenid/Kconfig"
  
  source "drivers/hck/Kconfig"
  
@@ -30959,9 +30959,11 @@ index 4600b6ba5..dc55106a2 100644
 +
 +source "drivers/rk_nand/Kconfig"
 +
++source "drivers/rknpu/Kconfig"
++
  endmenu
 diff --git a/drivers/Makefile b/drivers/Makefile
-index 34963a7f5..bd362c86b 100644
+index 34963a7f5..f238bb651 100644
 --- a/drivers/Makefile
 +++ b/drivers/Makefile
 @@ -190,6 +190,7 @@ obj-$(CONFIG_NVMEM)		+= nvmem/
@@ -30972,7 +30974,7 @@ index 34963a7f5..bd362c86b 100644
  obj-$(CONFIG_MULTIPLEXER)	+= mux/
  obj-$(CONFIG_SIOX)		+= siox/
  obj-$(CONFIG_GNSS)		+= gnss/
-@@ -205,3 +206,7 @@ obj-$(CONFIG_S390)		+= s390/
+@@ -205,3 +206,8 @@ obj-$(CONFIG_S390)		+= s390/
  
  obj-$(CONFIG_ACCESS_TOKENID)	+= accesstokenid/
  obj-$(CONFIG_HCK_VENDOR_HOOKS)	+= hck/
@@ -30980,6 +30982,7 @@ index 34963a7f5..bd362c86b 100644
 +obj-$(CONFIG_RK_FLASH)		+= rkflash/
 +obj-$(CONFIG_TZDRIVER)		+= tzdriver/
 +obj-$(CONFIG_RK_NAND)		+= rk_nand/
++obj-$(CONFIG_ROCKCHIP_RKNPU)	+= rknpu/
 diff --git a/drivers/ata/ahci_platform.c b/drivers/ata/ahci_platform.c
 index 81fc63f6b..5754f87e5 100644
 --- a/drivers/ata/ahci_platform.c
@@ -1796850,7 +1796853,7 @@ index 000000000..dc22ea1c4
 +}
 diff --git a/drivers/rknpu/rknpu_gem.c b/drivers/rknpu/rknpu_gem.c
 new file mode 100644
-index 000000000..60ad44804
+index 000000000..400abeb3e
 --- /dev/null
 +++ b/drivers/rknpu/rknpu_gem.c
 @@ -0,0 +1,1506 @@
@@ -1797349,7 +1797352,7 @@ index 000000000..60ad44804
 +	 */
 +	ret = iommu_map(domain, rknpu_obj->iova_start,
 +			cache_start + cache_offset, cache_size,
-+			IOMMU_READ | IOMMU_WRITE);
++			IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
 +	if (ret) {
 +		LOG_ERROR("cache iommu_map error: %d\n", ret);
 +		goto free_iova;
@@ -1797391,7 +1797394,7 @@ index 000000000..60ad44804
 +		size = (length < s->length) ? length : s->length;
 +
 +		ret = iommu_map(domain, offset, sg_phys(s), size,
-+				IOMMU_READ | IOMMU_WRITE);
++				IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
 +		if (ret) {
 +			LOG_ERROR("ddr iommu_map error: %d\n", ret);
 +			goto sgl_unmap;
